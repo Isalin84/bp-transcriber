@@ -174,7 +174,7 @@ jobs:
           $file = Join-Path $dir 'MicrosoftEdgeWebview2Setup.exe'
           Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $file -MaximumRedirection 5
           $sig = Get-AuthenticodeSignature $file
-          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft') {
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '(^|,\s*)O=Microsoft Corporation(\s*,|$)') {
             throw "Подпись WebView2 bootstrapper недействительна: $($sig.Status) / $($sig.SignerCertificate.Subject)"
           }
           if ((Get-Item $file).Length -lt 500KB) { throw 'WebView2 bootstrapper подозрительно мал' }
