@@ -76,3 +76,29 @@ def test_decode_return_shape(engine):
             assert isinstance(word.start, float) and isinstance(word.end, float)
 
 
+
+
+def test_tokenizer_loads_from_cyrillic_profile(tmp_path, monkeypatch):
+    """Регрессия: на Windows sentencepiece не открывает файл по пути с кириллицей."""
+    import shutil
+
+    import gigaam.decoding
+    from sentencepiece import SentencePieceProcessor
+
+    from gigaam_transcriber.asr_engine import _unicode_safe_tokenizer
+    from gigaam_transcriber.model_store import models_root
+
+    profile = tmp_path / "Светлана" / "gigaam"
+    profile.mkdir(parents=True)
+    path = profile / f"{DEFAULT_MODEL}_tokenizer.model"
+    shutil.copy2(models_root(DEFAULT_MODEL) / path.name, path)
+
+    def windows_load_from_file(self, filename):  # как ведёт себя колесо для Windows
+        raise RuntimeError(f'NOT_FOUND: "{filename}": No such file or directory Error #2')
+
+    monkeypatch.setattr(SentencePieceProcessor, "LoadFromFile", windows_load_from_file)
+    with pytest.raises(RuntimeError, match="NOT_FOUND"):
+        gigaam.decoding.Tokenizer([], str(path))
+    with _unicode_safe_tokenizer():
+        tokenizer = gigaam.decoding.Tokenizer([], str(path))
+    assert tokenizer.decode(tokenizer.model.encode("привет мир")) == "привет мир"

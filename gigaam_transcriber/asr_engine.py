@@ -158,6 +158,35 @@ def _trusted_checkpoint(name: str, root: str) -> Iterator[None]:
         gigaam.hash_path = original
 
 
+@contextlib.contextmanager
+def _unicode_safe_tokenizer() -> Iterator[None]:
+    """
+    Читать токенайзер SentencePiece средствами Python, а не C++.
+
+    В колёсах sentencepiece для Windows путь уходит в ``std::ifstream`` байтами
+    UTF-8 без перевода в wide-строку, и файл в профиле с кириллицей
+    (``C:\\Users\\Светлана\\...``) «не находится». ``open()`` в Python
+    понимает такие пути; содержимое передаётся как ``model_proto``.
+    """
+    import gigaam.decoding
+
+    original = gigaam.decoding.SentencePieceProcessor
+
+    class _Processor(original):  # type: ignore[misc, valid-type]
+        def load(self, model_file=None, model_proto=None):  # type: ignore[no-untyped-def]
+            if model_file is not None and model_proto is None:
+                with open(model_file, "rb") as stream:
+                    model_proto = stream.read()
+                model_file = None
+            return super().load(model_file=model_file, model_proto=model_proto)
+
+    gigaam.decoding.SentencePieceProcessor = _Processor
+    try:
+        yield
+    finally:
+        gigaam.decoding.SentencePieceProcessor = original
+
+
 class GigaAMEngine:
     """
     Обёртка над моделью GigaAM ASR.
@@ -279,7 +308,7 @@ class GigaAMEngine:
         import gigaam
 
         try:
-            with _LOAD_LOCK, _trusted_checkpoint(self.model_name, root):
+            with _LOAD_LOCK, _trusted_checkpoint(self.model_name, root), _unicode_safe_tokenizer():
                 return gigaam.load_model(
                     self.model_name,
                     fp16_encoder=device.type != "cpu",
